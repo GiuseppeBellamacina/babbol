@@ -62,6 +62,10 @@ h4 { margin: 14px 2px 8px; }
 .pills { display: flex; gap: 4px; }
 .pill { font-weight: 800; padding: 6px 8px; border-radius: 12px; font-size: 0.92rem; display: flex; align-items: center; }
 .pill.level { background: var(--accent-bg); color: var(--accent); }
+.mail-row { display: flex; flex-direction: column; gap: 10px; }
+.mail-msg { white-space: pre-wrap; }
+.mail-card { display: flex; justify-content: center; }
+.pill .shield-n { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; color: var(--blue); font-size: .85em; }
 .pill.streak { color: var(--orange); } .pill.streak.off { color: var(--muted); opacity: .7; }
 .pill.time { color: var(--green-fg); }
 .icon-btn { width: 40px; height: 40px; border-radius: 12px; color: var(--muted); display: grid; place-items: center; }

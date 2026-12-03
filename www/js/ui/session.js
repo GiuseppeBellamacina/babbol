@@ -439,11 +439,18 @@
     } };
   };
 
-  Renderers.read = function (step, ctx) {
-    var el = h("div", { class: "reading" }, title(step.title || "Leggi il testo"));
+  // genere, foto e testo di una lettura (usato dall'esercizio e dal pannello "rivedi il testo")
+  function passageBlock(step) {
+    var el = h("div", { class: "passage-block" });
     if (step.genre) el.appendChild(h("div", { class: "genre" }, step.genre));
     if (step.photo || step.photos) el.appendChild(B.photoBlock(step));
     el.appendChild(h("div", { class: "card passage" }, B.rich(step.text)));
+    return el;
+  }
+
+  Renderers.read = function (step, ctx) {
+    var el = h("div", { class: "reading" }, title(step.title || "Leggi il testo"));
+    el.appendChild(passageBlock(step));
     el.appendChild(h("h4", null, "Domande"));
     var qs = questions(step.qs, ctx);
     el.appendChild(qs.el);
@@ -661,7 +668,12 @@
       : null;
     // segnala un errore nell'esercizio (non nei test e negli esami)
     var reportBtn = cfg.quiet ? null : h("button", { class: "icon-btn report-btn", "aria-label": "Segnala un errore", onclick: function () { reportStep(); } }, B.icon("flag", 22));
-    overlay.appendChild(h("div", { class: "session" }, h("div", { class: "s-top" }, closeBtn, bar, clock, hintBtn, reportBtn), body, foot));
+    // rivedi il testo: solo nelle letture, resta sulla domanda
+    var textBtn = h("button", { class: "icon-btn text-btn", "aria-label": "Rivedi il testo", style: { display: "none" }, onclick: function () {
+      var st = S.step;
+      if (st && st.t === "read") B.ui.modal({ icon: "book", title: st.title || "Testo", body: passageBlock(st), tall: true, buttons: [{ label: "TORNA ALLA DOMANDA", value: true, cls: "primary" }] });
+    } }, B.icon("book", 22));
+    overlay.appendChild(h("div", { class: "session" }, h("div", { class: "s-top" }, closeBtn, bar, clock, textBtn, hintBtn, reportBtn), body, foot));
     S.ui = { bar: bar.firstChild, body: body, foot: foot, fb: fb, main: main, clock: clock, back: backBtn };
     function updateBack() { S.ui.back.style.display = S.done.length && (S.phase === "question" || S.phase === "feedback") ? "" : "none"; }
 
@@ -721,6 +733,7 @@
       S.renderer = R(S.step, stepCtx);
       S.ui.body.appendChild(S.renderer.el);
       S.ui.body.scrollTop = 0;
+      textBtn.style.display = S.step.t === "read" ? "" : "none";
       drawBar(); updateBack();
       if (S.renderer.onShow) S.renderer.onShow();
     }
@@ -903,6 +916,10 @@
         stat("star", "+" + (xp + bonus), "XP", "orange"),
         stat("clock", fmtTime(secs), "Tempo", "blue")));
       if (root._extra) root.appendChild(root._extra);
+      var sn = B.store.takeShieldNote();
+      if (sn) root.appendChild(h("div", { class: "banner gold" }, B.icon("shield", 20), sn.kind === "gain"
+        ? " Nuovo protettore della serie! Se salti un giorno non la perdi (ne hai " + B.store.shields() + ")."
+        : " Un protettore ha salvato la tua serie (" + B.pluralize(sn.n, "giorno saltato", "giorni saltati") + "). Te ne restano " + B.store.shields() + "."));
       newBadges.forEach(function (b) { root.appendChild(h("div", { class: "banner gold" }, B.icon(b.icon, 20), " Nuovo traguardo: " + b.name)); });
       B.missions.announce().forEach(function (m) { root.appendChild(h("div", { class: "banner gold" }, B.icon("target", 20), " Missione completata: " + m.title + " (+" + m.reward + " gettoni: riscattali in Percorso > Missioni)")); });
       if (S.review.length) {

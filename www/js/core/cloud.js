@@ -128,7 +128,33 @@
     }).then(function () { q.shift(); write(QKEY, q.length ? q : null); return flushReports(); }, function () { return false; });
   }
 
+  // ---------------------------------------------------------------- posta (premi speciali)
+  var MAILKEY = "babbol.mail", MAIL_EVERY = 30 * 60 * 1000, mailAt = 0;
+  function fetchMail() {
+    return rpc("get_mail").then(function (list) {
+      mailAt = Date.now();
+      list = list || [];
+      var S = B.store, open = [];
+      // già riscattato ma non ancora cancellato dal server (rete caduta): si cancella ora, senza dare il premio due volte
+      list.forEach(function (m) { if (S.mailClaimed(m.id)) rpc("claim_mail", { p_id: m.id }).catch(function () { /* riprova al prossimo giro */ }); else open.push(m); });
+      write(MAILKEY, open.length ? open : null);
+      if (B.ui && B.ui.refresh && !(B.session && B.session.isOpen())) B.ui.refresh();
+      return open;
+    });
+  }
+
   var Cloud = B.cloud = {
+    /** Posta non ancora riscattata (dall'ultimo controllo, anche offline). */
+    mail: function () { return read(MAILKEY) || []; },
+    checkMail: fetchMail,
+    /** Accetta un premio: lo registra nei progressi (idempotente) e poi lo elimina dal server. */
+    claimMail: function (m) {
+      var ok = B.store.claimMail(m.id, m.coins, B.data.animals.some(function (a) { return a.id === m.animal; }) ? m.animal : null);
+      write(MAILKEY, Cloud.mail().filter(function (x) { return x.id !== m.id; }));
+      rpc("claim_mail", { p_id: m.id }).catch(function () { /* resta sul server: al prossimo controllo si cancella */ });
+      return ok;
+    },
+
     /** Segnala un errore in un esercizio. Ritorna una Promise: true = inviata, false = in coda, da inviare appena c'è rete. */
     report: function (info) {
       var q = read(QKEY) || [];
@@ -214,7 +240,7 @@
     _signedOut: function (wipe) {
       setSession(null);
       meta = { contentAt: meta.contentAt, syncAt: 0, pullAt: 0 }; saveMeta();
-      if (wipe) { B.store.wipe(); write(QKEY, null); }
+      if (wipe) { B.store.wipe(); write(QKEY, null); write(MAILKEY, null); }
       if (Cloud.onChange) Cloud.onChange(false);
     },
 
@@ -254,6 +280,7 @@
       if (!session) return Promise.resolve();
       var jobs = [Cloud.checkContent(false).catch(function () { /* offline */ })];
       if (read(QKEY)) jobs.push(flushReports());
+      if (Date.now() - mailAt > MAIL_EVERY) jobs.push(fetchMail().catch(function () { /* offline */ }));
       if (Date.now() - meta.pullAt > PULL_EVERY) jobs.push(pull().catch(function () { /* offline */ }));
       return Promise.all(jobs).then(function () { return Cloud.sync(false).catch(function () { /* offline */ }); });
     }

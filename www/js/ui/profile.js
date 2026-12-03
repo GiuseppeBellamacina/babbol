@@ -33,7 +33,7 @@
   function stats() {
     var s = S.get(), st = s.stats;
     var cells = [
-      ["star", s.xp, "XP totali"], ["flame", S.streak(), "Serie attuale"], ["medal", s.bestStreak, "Serie migliore"],
+      ["star", s.xp, "XP totali"], ["flame", S.streak(), "Serie attuale"], ["medal", s.bestStreak, "Serie migliore"], ["shield", S.shields() + "/2", "Protettori della serie"],
       ["cards", S.seenCount(), "Parole viste"], ["brain", S.masteredCount(), "Parole consolidate"], ["pencil", st.written || 0, "Parole scritte"]
     ];
     return h("div", { class: "stat-grid" }, cells.map(function (c) {

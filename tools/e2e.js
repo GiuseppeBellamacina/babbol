@@ -104,6 +104,13 @@ function makeServer() {
       (S.reports = S.reports || []).push(body);
       return json(200, null);
     }
+    if (p === "/rest/v1/rpc/get_mail") return json(200, S.mail || []);
+    if (p === "/rest/v1/rpc/claim_mail") {
+      const i = (S.mail || []).findIndex((m) => m.id === body.p_id);
+      if (i < 0) return json(200, null);
+      const m = S.mail.splice(i, 1)[0];
+      return json(200, { id: m.id, coins: m.coins, animal: m.animal });
+    }
     if (p === "/rest/v1/rpc/delete_my_account") { delete S.users[uid]; delete S.progress[uid]; return json(200, null); }
     return json(404, { message: "not mocked " + p });
   };
@@ -434,6 +441,67 @@ async function play(page, cfgExpr, mode, seen, arg) {
   await page.evaluate((u) => B.session.start(B.engine.lessonSession(u + "-test")), firstUnit);
   ok(await page.locator(".hint-btn").count() === 0, "nei test il suggerimento non c'è");
   await page.evaluate(() => B.session._state().close());
+
+  // rivedi il testo: solo nelle letture, e si torna alla domanda
+  await page.evaluate(() => B.session.start({ mode: "practice", title: "t", xpPer: 1, steps: [
+    { t: "read", title: "Letto", text: "Anna has a red bag.", qs: [{ q: "What colour is the bag?", opts: ["red", "blue"], a: 0 }] },
+    { t: "gap", s: "She ___ here.", opts: ["works", "work"], a: 0 }] }));
+  ok(await page.locator(".text-btn").isVisible(), "nelle letture c'è il tasto per rivedere il testo");
+  await page.locator(".qbox .opt, .qbox button").first().click().catch(() => {});
+  await page.locator(".text-btn").click();
+  await page.waitForSelector(".passage");
+  ok(/red bag/.test(await page.locator("#modal .passage").innerText()), "il pannello mostra il testo della lettura");
+  await page.evaluate(() => B.ui.closeModal(true));
+  ok(await page.evaluate(() => B.session.isOpen() && B.session._state().phase === "question" && B.session._state().step.t === "read"), "chiuso il testo si resta sulla stessa domanda");
+  await page.evaluate(() => B.session._state().close());
+  await page.evaluate(() => B.session.start({ mode: "practice", title: "t", xpPer: 1, steps: [{ t: "gap", s: "She ___ here.", opts: ["works", "work"], a: 0 }] }));
+  ok(!(await page.locator(".text-btn").isVisible()), "negli altri esercizi il tasto del testo non c'è");
+  await page.evaluate(() => B.session._state().close());
+
+  // posta: premio con messaggio, monete e carta; si elimina dal server solo una volta riscattato
+  console.log("Posta");
+  server.mail = [{ id: "m1", title: "Regalo", message: "Ciao \u{1F389}\nBuon studio", coins: 50, animal: "cat", at: "2026-01-01" }];
+  const rw0 = await page.evaluate(() => JSON.stringify(B.store.get().rewards));
+  const bal0 = await page.evaluate(() => B.missions.balance());
+  await page.evaluate(() => B.cloud.checkMail());
+  ok(await page.evaluate(() => B.cloud.mail().length === 1), "la posta arriva dal server");
+  await page.evaluate(() => { B.ui.goTab("home"); B.ui.refresh(); });
+  await page.locator(".mail-card-btn").click();
+  await page.waitForSelector(".mail-row");
+  ok(/Ciao \u{1F389}/u.test(await page.locator(".mail-msg").innerText()), "il messaggio supporta le emoji");
+  await page.locator(".mail-row .btn.primary").click();
+  await page.waitForSelector("#modal.open");
+  await page.evaluate(() => B.ui.closeModal(true));
+  ok(await page.evaluate((b) => B.missions.balance() >= b + 50 && B.album.owned().cat && B.album.owned().cat.n >= 1, bal0), "riscattato: +50 gettoni e la carta nella collezione");
+  await page.waitForTimeout(300);
+  ok(server.mail.length === 0, "dopo il riscatto il premio è eliminato dal server");
+  const bal1 = await page.evaluate(() => B.missions.balance());
+  server.mail = [{ id: "m1", title: "Regalo", message: "", coins: 50, animal: "cat", at: "2026-01-01" }];   // cancellazione fallita: stessa riga ancora lì
+  await page.evaluate(() => B.cloud.checkMail());
+  await page.waitForTimeout(300);
+  ok(await page.evaluate((b) => B.cloud.mail().length === 0 && B.missions.balance() === b, bal1) && server.mail.length === 0, "un premio già riscattato non si dà due volte e viene ripulito dal server");
+  await page.evaluate((r) => { const rw = B.store.get().rewards, o = JSON.parse(r); rw.claimed = o.claimed; rw.animals = o.animals; B.ui.pop(); }, rw0);   // le prove successive (scatole, album) partono da zero
+
+  // protettori della serie
+  const sh = await page.evaluate(() => {
+    const S = B.store, st = S.get(), keep = JSON.stringify({ streak: st.streak, lastDay: st.lastDay, bestStreak: st.bestStreak, shields: st.shields });
+    const out = {};
+    st.shields = { earned: 2, used: 0 }; st.streak = 7; st.lastDay = B.daysAgo(2);
+    out.alive = S.streak();                                   // un giorno saltato e 2 protettori: serie viva
+    S.addXp(1, 1); out.kept = S.streak(); out.left = S.shields();
+    st.shields = { earned: 1, used: 0 }; st.streak = 7; st.lastDay = B.daysAgo(3);
+    out.dead = S.streak(); S.addXp(1, 1); out.reset = S.streak();   // due giorni saltati, un solo protettore: si riparte
+    st.shields = { earned: 0, used: 0 }; st.streak = 2; st.lastDay = B.daysAgo(1);
+    S.addXp(1, 1); out.g3 = S.shields();
+    st.lastDay = B.daysAgo(1); st.streak = 5; S.addXp(1, 1); out.g6 = S.shields();
+    delete st.shields; st.streak = 7; st.lastDay = B.daysAgo(1); S.absorb(null, st.rev); out.mig = S.shields();
+    const k = JSON.parse(keep); st.streak = k.streak; st.lastDay = k.lastDay; st.bestStreak = k.bestStreak; st.shields = k.shields || { earned: 0, used: 0 };
+    return out;
+  });
+  ok(sh.alive === 7 && sh.kept === 8 && sh.left === 1, "un giorno saltato: il protettore salva la serie (7 -> 8) e ne resta 1");
+  ok(sh.dead === 0 && sh.reset === 1, "due giorni saltati con un solo protettore: la serie riparte da 1");
+  ok(sh.g3 === 1 && sh.g6 === 2, "un protettore a 3 giorni di serie e il secondo a 6");
+  ok(sh.mig === 2, "chi ha già una serie di 7 giorni parte con due protettori");
 
   // velocità: foglio con due slider; la tartaruga e la voce normale sono indipendenti
   await page.evaluate(() => B.session.start({ mode: "practice", title: "t", xpPer: 1, steps: [{ t: "speak", en: "Nice to meet you." }] }));

@@ -115,6 +115,18 @@ Ogni esercizio (non test ed esami) ha il pulsante **bandierina** in alto: l'uten
 - Dopo la correzione si imposta `done = true`.
 - Limite: 20 segnalazioni al giorno per utente (funzione `report_issue`, migrazione `006_issue_reports.sql`).
 
+## Posta e premi speciali
+
+Un premio (messaggio con emoji, gettoni e/o una carta) si manda inserendo una riga in `rewards_mail` (SQL editor di Supabase, migrazione `010_mailbox.sql`). L'app la mostra nella card "Hai un premio!" del Percorso; quando l'utente la riscatta la riga viene eliminata dal server.
+
+```sql
+insert into public.rewards_mail (user_id, title, message, coins, animal_id)
+select id, 'Titolo (max 80)', 'Messaggio, anche con emoji (max 500)', 50, null   -- animal_id: id di una creatura in www/js/data/animals.js, facoltativo
+from auth.users where email = 'persona@example.com';
+```
+- Serve almeno `coins > 0` o un `animal_id`; massimo 1000 gettoni per premio.
+- L'app controlla la posta all'avvio e al ritorno in primo piano (al massimo ogni 30 minuti): il premio compare solo dopo l'aggiornamento all'1.6.0.
+
 ## Da fare nel dashboard Supabase
 
 1. **Authentication > URL Configuration > Redirect URLs**: aggiungi `babbol://auth-callback`. Serve perché i link nelle email aprano l'app.

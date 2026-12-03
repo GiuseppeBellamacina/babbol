@@ -84,6 +84,7 @@
     var pc = placementCard();
     if (pc) root.appendChild(pc);
     root.appendChild(todayCard());
+    var mc = B.mailCard(); if (mc) root.appendChild(mc);
     root.appendChild(B.missionsCard());
     var cur = P.currentUnit();
     R.LEVELS.forEach(function (lv) {

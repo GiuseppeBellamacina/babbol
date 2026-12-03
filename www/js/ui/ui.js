@@ -129,15 +129,16 @@
       var cefr = B.path.cefr();
       els.top.appendChild(h("div", { class: "pills" },
         h("button", { class: "pill level", onclick: function () { UI.goTab("profile"); } }, cefr.current),
-        h("button", { class: "pill streak" + (S.streak() ? "" : " off"), onclick: UI.explainStreak }, B.icon("flame", 18), " " + S.streak()),
+        h("button", { class: "pill streak" + (S.streak() ? "" : " off"), onclick: UI.explainStreak }, B.icon("flame", 18), " " + S.streak(), S.shields() ? h("span", { class: "shield-n" }, B.icon("shield", 14), S.shields()) : null),
         h("button", { class: "pill time", onclick: UI.explainGoal }, B.icon("clock", 18), " " + S.minutesToday() + "/" + S.get().goal + "'")));
     },
 
     explainStreak: function () {
       var s = B.store.streak();
-      UI.alert("Serie giornaliera", s
+      UI.alert("Serie giornaliera", (s
         ? "Studi da " + B.pluralize(s, "giorno", "giorni") + " di fila. Basta una sessione al giorno per non interromperla."
-        : "Completa una sessione oggi per iniziare la tua serie.");
+        : "Completa una sessione oggi per iniziare la tua serie.") +
+        " Protettori: ne guadagni uno a 3 giorni di serie e uno a 6 (al massimo 2). Se salti un giorno se ne consuma uno: la serie non si azzera e riparte il giorno dopo. Ora ne hai " + B.store.shields() + ".");
     },
     explainGoal: function () {
       var S = B.store;

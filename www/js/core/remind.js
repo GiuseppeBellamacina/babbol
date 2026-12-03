@@ -21,7 +21,7 @@
     var st = S.get(), gap = st.lastDay ? dayNum(key) - dayNum(st.lastDay) : 99, seed = dayNum(key);
     var cu = P.currentUnit(), nl = P.nextLesson();
     var line = B.missions && B.missions.todayLine ? B.missions.todayLine() : null;
-    if (gap <= 1 && st.streak >= 2) {
+    if (gap <= 1 + S.shields() && st.streak >= 2) {   // i protettori coprono i giorni saltati: la serie è ancora viva
       return ["Serie di " + st.streak + " giorni", "Oggi non hai ancora studiato: bastano 10 minuti per tenerla viva." + (line ? " " + line : "")];
     }
     if (gap >= 4) {

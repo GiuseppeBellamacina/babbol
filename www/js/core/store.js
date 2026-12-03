@@ -51,7 +51,22 @@
     return base;
   }
 
+  // ---------- protettori della serie ----------
+  // Si guadagnano a 3 e a 6 giorni di serie (al massimo 2 insieme). Un giorno saltato ne consuma uno e la serie non si azzera.
+  // Contatori che solo crescono (earned, used): l'unione tra dispositivi è il massimo, nessun doppio uso.
+  function dayDiff(a, b) { return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000); }
+  function shieldsLeft() { var s = state.shields; return s ? Math.max(0, Math.min(2, (s.earned || 0) - (s.used || 0))) : 0; }
+  function missedDays() { return state.lastDay ? Math.max(0, dayDiff(state.lastDay, B.dayKey()) - 1) : 0; }
+  // chi ha già una serie (primo avvio con i protettori) li riceve in base ai giorni di serie che ha adesso
+  function migrateShields() {
+    if (state.shields) return;
+    var live = state.lastDay === B.dayKey() || state.lastDay === B.daysAgo(1) ? state.streak || 0 : 0;
+    state.shields = { earned: live >= 6 ? 2 : live >= 3 ? 1 : 0, used: 0 };
+  }
+  var shieldNote = null;   // ultimo evento ("gain" | "use") da annunciare a fine sessione
+
   var state = load();
+  migrateShields();
   var listeners = [];
   var saveTimer = null;
 
@@ -94,6 +109,10 @@
   function merge(a, b) {
     var newer = (a.t || 0) >= (b.t || 0) ? a : b;
     var m = assign(fresh(), newer);
+    if (a.shields || b.shields) {
+      var sa = a.shields || {}, sb = b.shields || {};
+      m.shields = { earned: Math.max(sa.earned || 0, sb.earned || 0), used: Math.max(sa.used || 0, sb.used || 0) };
+    } else delete m.shields;
     m.xp = Math.max(a.xp || 0, b.xp || 0);
     m.bestStreak = Math.max(a.bestStreak || 0, b.bestStreak || 0);
     var later = (a.lastDay || "") >= (b.lastDay || "") ? a : b;
@@ -142,6 +161,7 @@
     absorb: function (remote, rev) {
       var dirty = state.dirty, owner = state.owner;
       state = remote ? merge(state, remote) : state;
+      migrateShields();
       state.owner = owner; state.rev = rev; state.dirty = dirty || !!remote;
       flush(); emit();
     },
@@ -162,17 +182,25 @@
       state.xp += Math.max(0, n || 0);
       state.stats.seconds += Math.max(0, seconds || 0);
       if (state.lastDay !== today) {
-        state.streak = state.lastDay === B.daysAgo(1) ? state.streak + 1 : 1;
+        var miss = missedDays();
+        if (state.lastDay === B.daysAgo(1)) state.streak++;
+        else if (state.lastDay && miss <= shieldsLeft() && state.streak > 0) {   // giorni saltati coperti: la serie prosegue
+          migrateShields(); state.shields.used += miss; state.streak++; shieldNote = { kind: "use", n: miss };
+        } else state.streak = 1;
         state.lastDay = today;
         state.bestStreak = Math.max(state.bestStreak, state.streak);
+        if (state.streak === 3 || state.streak === 6) { migrateShields(); state.shields.earned++; shieldNote = { kind: "gain", n: 1 }; }
       }
       commit();
     },
-    // la serie è "viva" se hai studiato oggi o ieri
+    // la serie è "viva" se hai studiato oggi o ieri, o se i giorni saltati sono coperti dai protettori
     streak: function () {
       if (!state.lastDay) return 0;
-      return (state.lastDay === B.dayKey() || state.lastDay === B.daysAgo(1)) ? state.streak : 0;
+      return (state.lastDay === B.dayKey() || state.lastDay === B.daysAgo(1) || (state.streak > 0 && missedDays() <= shieldsLeft())) ? state.streak : 0;
     },
+    shields: shieldsLeft,
+    /** Evento protettore da annunciare (una volta sola): {kind: "gain"|"use", n} o null. */
+    takeShieldNote: function () { var n = shieldNote; shieldNote = null; return n; },
     minutesToday: function () { var d = state.days[B.dayKey()]; return d ? Math.round(d.s / 60) : 0; },
     lastDays: function (n) {
       var out = [];
@@ -280,6 +308,16 @@
       state.rewards.claimed[key] = { t: Date.now(), c: coins };
       commit();
     },
+    // premio dalla posta: monete e/o carta in un solo salvataggio; la chiave "mail:<id>" impedisce di riscattarlo due volte
+    claimMail: function (id, coins, animalId) {
+      var rw = state.rewards, key = "mail:" + id;
+      if (rw.claimed[key]) return false;
+      rw.claimed[key] = { t: Date.now(), c: coins || 0 };
+      if (animalId) { var a = rw.animals[animalId] || { n: 0, at: Date.now() }; a.n++; rw.animals[animalId] = a; }
+      commit();
+      return true;
+    },
+    mailClaimed: function (id) { return !!state.rewards.claimed["mail:" + id]; },
     takeGift: function () { if (!state.rewards.gift) { state.rewards.gift = Date.now(); commit(); } },
     // l'indice della scatola decide la creatura (vedi album.js): stessa scatola = stessa creatura su ogni telefono
     openedBox: function (animalId) {
