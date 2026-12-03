@@ -1,7 +1,7 @@
 /*
  * Collezione di creature: scatole a sorpresa, album e carta di una creatura.
  * La creatura di una scatola dipende SOLO dal numero d'ordine della scatola (rewards.boxes): stessa scatola = stessa creatura su ogni telefono.
- * Le garanzie (pity) sono sul numero d'ordine: ogni 5 scatole almeno non comune, 12 raro, 25 epico, 60 leggendario, 150 mitico.
+ * Garanzia (pity): 5 scatole di fila senza non comune o meglio -> la successiva lo è; 12 senza raro, 25 senza epico, 60 senza leggendario, 150 senza mitico.
  */
 (function (B) {
   "use strict";
@@ -11,15 +11,22 @@
   // strizzate d'occhio alla cultura pop (per il traguardo dedicato)
   var POP = ["chicken", "horse", "owl", "stag", "eagle", "spider", "mammoth", "penguin", "trex", "dragon", "robot", "mirror-ball", "ring", "parrot", "shark", "sloth",
     "wolf", "phoenix", "alien", "fairy", "wizard", "ogre", "volcano", "turtle", "lion", "bear", "clownfish", "snake", "troll", "elf"];
-  var PITY = [[150, 5], [60, 4], [25, 3], [12, 2], [5, 1]];
+  // Garanzia di rarità: dopo tanti tiri di fila senza una carta di quella rarità (o migliore) il tiro successivo la dà di sicuro.
+  // [tiri senza, rarità]: 5 senza non comune o meglio, 12 senza raro, 25 epico, 60 leggendario, 150 mitico.
+  var PITY = [[5, 1], [12, 2], [25, 3], [60, 4], [150, 5]];
 
+  // La carta dipende solo dal numero d'ordine, ma la garanzia dipende dai tiri precedenti: si rifà il conto da zero (poche centinaia di
+  // tiri al massimo), così è uguale su ogni telefono.
   function pickAt(i) {
-    var r = B.missions.rng("box:" + i), n = i + 1, tier = 0, x = r() * 100, acc = 0, min = 0, k;
-    for (k = 0; k < RAR.length; k++) { acc += RAR[k].w; if (x < acc) { tier = k; break; } tier = k; }
-    for (k = 0; k < PITY.length; k++) if (n % PITY[k][0] === 0) { min = PITY[k][1]; break; }
-    tier = Math.max(tier, min);
-    var pool = LIST.filter(function (a) { return a.r === tier; });
-    return pool[Math.floor(r() * pool.length)];
+    var since = PITY.map(function () { return 0; }), card = null;
+    for (var j = 0; j <= i; j++) {
+      var r = B.missions.rng("box:" + j), tier = 0, x = r() * 100, acc = 0, k;
+      for (k = 0; k < RAR.length; k++) { acc += RAR[k].w; if (x < acc) { tier = k; break; } tier = k; }
+      PITY.forEach(function (p, q) { if (since[q] + 1 >= p[0]) tier = Math.max(tier, p[1]); });
+      PITY.forEach(function (p, q) { since[q] = tier >= p[1] ? 0 : since[q] + 1; });
+      if (j === i) { var pool = LIST.filter(function (a) { return a.r === tier; }); card = pool[Math.floor(r() * pool.length)]; }
+    }
+    return card;
   }
 
   function owned() { return S.get().rewards.animals; }

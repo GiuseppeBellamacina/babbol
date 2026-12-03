@@ -11,18 +11,17 @@
     if (a) {
       UI.modal({ title: m.title, body: h("div", { class: "reveal done" }, B.album.card(a, { big: true, dup: dup })), center: true, buttons: [{ label: "OK", value: true, cls: "primary" }] });
       B.speech.speak(a.en);
-    } else UI.toast("+" + m.coins + " gettoni");
+    }
+    if (m.coins) UI.toast("+" + m.coins + " gettoni");
     UI.refresh();
   }
 
   function row(m) {
-    var a = m.animal && B.album.byId[m.animal];
+    // sorpresa: niente anteprima, né monete né carta si vedono prima di riscattare
     return h("div", { class: "card mail-row" },
       h("div", { class: "row-title" }, m.title),
       m.message ? h("div", { class: "mail-msg" }, m.message) : null,
-      a ? h("div", { class: "mail-card" }, B.album.card(a)) : null,
-      h("button", { class: "btn primary", onclick: function () { claim(m); } },
-        "RISCATTA" + (m.coins ? " +" + m.coins + " gettoni" : "") + (a ? " + " + a.en : "")));
+      h("button", { class: "btn primary", onclick: function () { claim(m); } }, "APRI IL REGALO"));
   }
 
   function page() {

@@ -661,7 +661,10 @@ async function play(page, cfgExpr, mode, seen, arg) {
     out.coins = M.balance() - before === m0.reward;
     // scatola deterministica e garanzie
     out.det = B.album.pickAt(7).id === B.album.pickAt(7).id;
-    out.pity5 = B.album.pickAt(4).r >= 1 && B.album.pickAt(11).r >= 2 && B.album.pickAt(24).r >= 3 && B.album.pickAt(59).r >= 4 && B.album.pickAt(149).r === 5;
+    // garanzia: in 400 tiri mai più di 4 senza non comune, 11 senza raro, 24 senza epico, 59 senza leggendario, 149 senza mitico
+    out.pity5 = (() => { const lim = [[1, 4], [2, 11], [3, 24], [4, 59], [5, 149]], run = [0, 0, 0, 0, 0]; let okp = true;
+      for (let i = 0; i < 400; i++) { const r = B.album.pickAt(i).r; lim.forEach((l, q) => { run[q] = r >= l[0] ? 0 : run[q] + 1; if (run[q] > l[1]) okp = false; }); }
+      return okp; })();
     out.all = B.album.list.length >= 70 && [0, 1, 2, 3, 4, 5].every((r) => B.album.list.some((a) => a.r === r));
     // unione tra due telefoni
     const A = JSON.parse(JSON.stringify(S.snapshot())), Bb = JSON.parse(JSON.stringify(S.snapshot()));
